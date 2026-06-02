@@ -1,0 +1,63 @@
+services:
+  # ── Express REST API ──────────────────────────────────────────────────────
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: fittrack-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      SESSION_SECRET: ${SESSION_SECRET:-change_this_secret_in_production}
+      DB_PATH: /data/fittrack.db
+      UPLOADS_PATH: /data/uploads
+      OLLAMA_URL: http://ollama:11434
+    volumes:
+      - /mnt/data/fittrack-data:/data
+    networks:
+      - fittrack-net
+    depends_on:
+      ollama:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  # ── React PWA (built) served by nginx + API proxy ───────────────────────
+  web:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: fittrack-web
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"
+    networks:
+      - fittrack-net
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # ── Local Ollama AI runtime (CPU, N100) ──────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: fittrack-ollama
+    restart: unless-stopped
+    volumes:
+      - /mnt/data/ollama-data:/root/.ollama
+    networks:
+      - fittrack-net
+    # Tune memory for N100 with 16 GB RAM
+    # Leave ~4 GB for OS + API + client
+    deploy:
+      resources:
+        limits:
+          memory: 11G
+
+networks:
+  fittrack-net:
+    driver: bridge

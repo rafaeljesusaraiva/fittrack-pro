@@ -1,0 +1,5 @@
+{
+  "watch": ["src"],
+  "ext": "ts,js,json",
+  "ignore": ["*.sqlite", "*.sqlite-journal", "*.db", "database.sqlite"]
+}
